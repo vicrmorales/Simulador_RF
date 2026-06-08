@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-bs-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador de Sinal RF — Bluetooth · Wi-Fi 2,4 / 5 GHz</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0d0f14; --surface:#161a22; --surface2:#1d222c; --line:rgba(255,255,255,.09);
+    --tx-primary:#e8eaf0; --tx-secondary:#9aa2b1; --tx-tertiary:#6a7281;
+    --c-bt:#4da3ff; --c-w24:#f5a524; --c-w5:#a78bfa; --c-warn:#ff6b6b;
+  }
+  body{
+    background:var(--bg); color:var(--tx-primary);
+    font-family:'IBM Plex Sans',sans-serif; -webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(circle at 1px 1px, rgba(255,255,255,.04) 1px, transparent 0);
+    background-size:26px 26px;
+  }
+  .mono{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}
+  .app-title{font-weight:600;letter-spacing:-.02em}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px}
+  .panel-2{background:var(--surface2);border:1px solid var(--line);border-radius:12px}
+  .eyebrow{font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;color:var(--tx-tertiary);font-weight:500}
+  .chip{display:inline-flex;align-items:center;gap:.5rem;padding:.42rem .8rem;border:1px solid var(--line);
+    border-radius:999px;background:var(--surface2);cursor:pointer;font-size:.82rem;color:var(--tx-secondary);
+    transition:opacity .15s,border-color .15s;user-select:none}
+  .chip[aria-pressed="false"]{opacity:.38}
+  .chip:hover{border-color:rgba(255,255,255,.22)}
+  .dot{width:11px;height:11px;border-radius:3px;flex:none}
+  #stage{width:100%;height:auto;display:block;border-radius:12px;touch-action:none;cursor:grab;background:#0a0c10}
+  .metric{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:.85rem 1rem;transition:opacity .15s}
+  .metric .lbl{display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--tx-secondary)}
+  .metric .big{font-size:1.7rem;font-weight:600;line-height:1.1}
+  .metric .unit{font-size:.78rem;color:var(--tx-tertiary)}
+  .sub{font-size:.74rem;color:var(--tx-tertiary)}
+  .bar{height:6px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:.55rem}
+  .bar > span{display:block;height:100%;border-radius:999px;transition:width .12s,background .12s}
+  .btn{font-size:.85rem;border-radius:9px}
+  .form-range::-webkit-slider-thumb{background:var(--c-bt)}
+  .form-range::-moz-range-thumb{background:var(--c-bt)}
+  .dropdown-menu{--bs-dropdown-bg:var(--surface2);--bs-dropdown-border-color:var(--line);font-size:.85rem}
+  .legend-item{display:flex;align-items:center;gap:.5rem;font-size:.78rem;color:var(--tx-secondary)}
+  .hint{font-size:.78rem;color:var(--tx-tertiary)}
+  a{color:var(--c-bt)}
+  .qbadge{font-size:.78rem;font-weight:500}
+</style>
+</head>
+<body>
+<div class="container-xl py-4 py-lg-5">
+
+  <header class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+    <div>
+      <div class="eyebrow mb-1">Propagação · RSSI · SINR</div>
+      <h1 class="app-title h3 mb-1">Simulador de sinal RF</h1>
+      <p class="text-secondary mb-0" style="max-width:46rem">
+        Compare a intensidade e a qualidade do sinal entre Bluetooth, Wi-Fi 2,4 GHz e Wi-Fi 5 GHz.
+        Arraste os dispositivos, adicione fontes de interferência e veja como o ambiente afeta cada tecnologia.
+      </p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <span class="chip" data-tech="bt"  aria-pressed="true"><span class="dot" style="background:var(--c-bt)"></span>Bluetooth</span>
+      <span class="chip" data-tech="w24" aria-pressed="true"><span class="dot" style="background:var(--c-w24)"></span>Wi-Fi 2,4 GHz</span>
+      <span class="chip" data-tech="w5"  aria-pressed="true"><span class="dot" style="background:var(--c-w5)"></span>Wi-Fi 5 GHz</span>
+    </div>
+  </header>
+
+  <div class="row g-4">
+    <!-- PALCO -->
+    <div class="col-lg-7">
+      <div class="panel p-3 p-sm-4 h-100">
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+          <button class="btn btn-outline-info" id="add-device">+ Dispositivo</button>
+          <div class="dropdown">
+            <button class="btn btn-outline-warning dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">+ Interferência</button>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="#" data-itype="wifi24">Roteador Wi-Fi 2,4 GHz</a></li>
+              <li><a class="dropdown-item" href="#" data-itype="wifi5">Roteador Wi-Fi 5 GHz</a></li>
+              <li><a class="dropdown-item" href="#" data-itype="micro">Forno de micro-ondas</a></li>
+              <li><a class="dropdown-item" href="#" data-itype="bt">Dispositivo Bluetooth</a></li>
+            </ul>
+          </div>
+          <button class="btn btn-outline-light" id="remove-sel">Remover selecionado</button>
+          <button class="btn btn-outline-secondary ms-auto" id="reset">Reiniciar</button>
+        </div>
+
+        <canvas id="stage" aria-label="Planta baixa interativa mostrando o roteador, os dispositivos e as fontes de interferência. Arraste para reposicionar."></canvas>
+
+        <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+          <label class="sub mb-0" for="walls" style="white-space:nowrap">Paredes no ambiente</label>
+          <input type="range" class="form-range flex-grow-1" id="walls" min="0" max="4" step="1" value="1" style="max-width:240px">
+          <span class="mono" id="walls-out">1</span>
+          <div class="d-flex flex-wrap gap-3 ms-auto">
+            <span class="legend-item"><span class="dot" style="background:var(--tx-secondary)"></span>Roteador</span>
+            <span class="legend-item"><span class="dot" style="background:#cfd6e2;border-radius:3px"></span>Dispositivo</span>
+            <span class="legend-item"><span class="dot" style="background:var(--c-warn);border-radius:50%"></span>Interferência</span>
+          </div>
+        </div>
+        <p class="hint mb-0 mt-2">Dica: toque/clique para selecionar e arraste para mover. Escala da grade: 1 m.</p>
+      </div>
+    </div>
+
+    <!-- PAINEL -->
+    <div class="col-lg-5">
+      <div class="panel p-3 p-sm-4 mb-4">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <div>
+            <div class="eyebrow">Dispositivo selecionado</div>
+            <div class="h5 mb-0" id="sel-name">D1</div>
+          </div>
+          <div class="text-end">
+            <div class="sub">distância do roteador</div>
+            <div class="mono fs-5" id="sel-dist">—</div>
+          </div>
+        </div>
+
+        <div class="d-flex flex-column gap-3">
+          <div class="metric" id="m-bt">
+            <div class="lbl"><span class="dot" style="background:var(--c-bt)"></span>Bluetooth <span class="ms-auto qbadge" id="bt-q">—</span></div>
+            <div class="d-flex align-items-baseline gap-2 mt-1"><span class="big mono" id="bt-sinr">—</span><span class="unit">dB SINR</span></div>
+            <div class="sub mono mt-1">RSSI <span id="bt-rssi">—</span> dBm · Ruído+interf. <span id="bt-ni">—</span> dBm</div>
+            <div class="bar"><span id="bt-bar" style="width:0%"></span></div>
+          </div>
+          <div class="metric" id="m-w24">
+            <div class="lbl"><span class="dot" style="background:var(--c-w24)"></span>Wi-Fi 2,4 GHz <span class="ms-auto qbadge" id="w24-q">—</span></div>
+            <div class="d-flex align-items-baseline gap-2 mt-1"><span class="big mono" id="w24-sinr">—</span><span class="unit">dB SINR</span></div>
+            <div class="sub mono mt-1">RSSI <span id="w24-rssi">—</span> dBm · Ruído+interf. <span id="w24-ni">—</span> dBm</div>
+            <div class="bar"><span id="w24-bar" style="width:0%"></span></div>
+          </div>
+          <div class="metric" id="m-w5">
+            <div class="lbl"><span class="dot" style="background:var(--c-w5)"></span>Wi-Fi 5 GHz <span class="ms-auto qbadge" id="w5-q">—</span></div>
+            <div class="d-flex align-items-baseline gap-2 mt-1"><span class="big mono" id="w5-sinr">—</span><span class="unit">dB SINR</span></div>
+            <div class="sub mono mt-1">RSSI <span id="w5-rssi">—</span> dBm · Ruído+interf. <span id="w5-ni">—</span> dBm</div>
+            <div class="bar"><span id="w5-bar" style="width:0%"></span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel p-3 p-sm-4">
+        <div class="eyebrow mb-2">Comparativo de SINR</div>
+        <div style="position:relative;height:170px"><canvas id="chart" role="img" aria-label="Gráfico de barras comparando a relação sinal-interferência (SINR) das três tecnologias para o dispositivo selecionado."></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel p-3 p-sm-4 mt-4">
+    <div class="eyebrow mb-2">Como ler</div>
+    <p class="text-secondary mb-2" style="font-size:.9rem">
+      <span class="mono">RSSI</span> é a potência do sinal que chega ao dispositivo (quanto mais próximo de 0, melhor).
+      <span class="mono">SINR</span> é a relação entre esse sinal e tudo que atrapalha — ruído de fundo + interferência das outras fontes na <em>mesma</em> faixa.
+      O Bluetooth e o Wi-Fi 2,4 GHz dividem a faixa de 2,4 GHz, então sofrem com micro-ondas, outros roteadores e fones por perto.
+      O Wi-Fi 5 GHz só é afetado por fontes de 5 GHz — por isso costuma ter SINR mais alto mesmo com alcance menor.
+    </p>
+    <p class="hint mb-0">
+      Modelo didático: perda log-distância com expoente n≈3 (ambiente interno), atenuação de 6 dB/parede em 2,4 GHz e 10 dB/parede em 5 GHz,
+      potências típicas (Bluetooth ~4 dBm, Wi-Fi ~20 dBm, micro-ondas ~33 dBm) e ruído de fundo de −95 dBm. Os valores são para comparação relativa, não medições calibradas.
+    </p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+(function(){
+  "use strict";
+  var W=720, H=420, PXM=30, N=3, NOISE=-95;
+  var C={ bt:'#4da3ff', w24:'#f5a524', w5:'#a78bfa', warn:'#ff6b6b',
+          txt:'#9aa2b1', txt2:'#6a7281', dev:'#cfd6e2', wall:'#3a4150', grid:'rgba(255,255,255,.05)' };
+
+  var TECH={
+    bt:  {name:'Bluetooth',     P:4,  f:2.44e9, band:'2.4', color:C.bt,  on:true},
+    w24: {name:'Wi-Fi 2,4 GHz', P:20, f:2.44e9, band:'2.4', color:C.w24, on:true},
+    w5:  {name:'Wi-Fi 5 GHz',   P:20, f:5.5e9,  band:'5',   color:C.w5,  on:true}
+  };
+  var ITYPES={
+    wifi24:{name:'Wi-Fi 2,4 GHz', short:'Wi 2,4', P:20, f:2.44e9, band:'2.4'},
+    wifi5: {name:'Wi-Fi 5 GHz',   short:'Wi 5',   P:20, f:5.5e9,  band:'5'},
+    micro: {name:'Micro-ondas',   short:'µ-ondas',P:33, f:2.45e9, band:'2.4'},
+    bt:    {name:'Bluetooth',     short:'BT',     P:4,  f:2.44e9, band:'2.4'}
+  };
+  function wallLoss(band){ return band==='5'?10:6; }
+  function d0(f){ return 20*Math.log10(f)-147.55; }
+  function dbm2lin(d){ return Math.pow(10,d/10); }
+  function lin2dbm(l){ return 10*Math.log10(l); }
+
+  var tx={x:80,y:H/2}, devices=[], interf=[], wallXs=[], nWalls=1, devCount=0;
+  var sel={kind:'device',i:0}, dragging=false, dirty=true;
+
+  function defaults(){
+    devices=[]; interf=[]; devCount=0;
+    addDevice(360,175);
+    interf.push({type:'wifi24', x:600, y:330});
+    sel={kind:'device',i:0};
+  }
+  function addDevice(x,y){ devCount++; devices.push({x:x,y:y,label:'D'+devCount}); }
+  function computeWalls(){
+    wallXs=[]; var L=36, R=W-24;
+    for(var i=0;i<nWalls;i++){ wallXs.push(L+(R-L)*(i+1)/(nWalls+1)); }
+  }
+  function crossings(ax,bx){ var c=0; for(var i=0;i<wallXs.length;i++){ var w=wallXs[i]; if((ax-w)*(bx-w)<0)c++; } return c; }
+  function pathPwr(P,f,px,band,fromX,toX){
+    var dm=Math.max(px/PXM,0.5);
+    return P - d0(f) - 10*N*Math.log10(dm) - crossings(fromX,toX)*wallLoss(band);
+  }
+  function niDbm(dev,band){
+    var lin=dbm2lin(NOISE);
+    for(var i=0;i<interf.length;i++){ var it=interf[i], cfg=ITYPES[it.type];
+      if(cfg.band!==band) continue;
+      var px=Math.hypot(it.x-dev.x,it.y-dev.y);
+      lin+=dbm2lin(pathPwr(cfg.P,cfg.f,px,band,it.x,dev.x));
+    }
+    return lin2dbm(lin);
+  }
+  function evalTech(dev,key){
+    var t=TECH[key], px=Math.hypot(tx.x-dev.x,tx.y-dev.y);
+    var rssi=pathPwr(t.P,t.f,px,t.band,tx.x,dev.x);
+    var ni=niDbm(dev,t.band);
+    return {rssi:rssi, ni:ni, sinr:rssi-ni};
+  }
+  function qual(s){
+    if(s>=25) return {l:'Excelente',c:'#34d399'};
+    if(s>=18) return {l:'Bom',c:'#a3e635'};
+    if(s>=11) return {l:'Razoável',c:'#fbbf24'};
+    if(s>=6)  return {l:'Fraco',c:'#fb923c'};
+    return {l:'Sem conexão',c:'#6a7281'};
+  }
+  function normS(s){ var v=(s)/35; return v<0?0:(v>1?1:v); }
+
+  /* ---------- canvas ---------- */
+  var cv=document.getElementById('stage');
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.width=W*dpr; cv.height=H*dpr; var ctx=cv.getContext('2d'); ctx.scale(dpr,dpr);
+
+  function toLocal(e){
+    var r=cv.getBoundingClientRect();
+    var cx=e.touches?e.touches[0].clientX:e.clientX;
+    var cy=e.touches?e.touches[0].clientY:e.clientY;
+    return {x:(cx-r.left)*(W/r.width), y:(cy-r.top)*(H/r.height)};
+  }
+  function hit(p){
+    for(var i=0;i<interf.length;i++){ if(Math.hypot(interf[i].x-p.x,interf[i].y-p.y)<24) return {kind:'interf',i:i}; }
+    for(var j=0;j<devices.length;j++){ if(Math.hypot(devices[j].x-p.x,devices[j].y-p.y)<24) return {kind:'device',i:j}; }
+    return null;
+  }
+  function start(e){ var p=toLocal(e), h=hit(p); if(h){ sel=h; dragging=true; cv.style.cursor='grabbing'; dirty=true; e.preventDefault(); } }
+  function move(e){ if(!dragging)return; var p=toLocal(e);
+    var x=Math.max(18,Math.min(W-18,p.x)), y=Math.max(18,Math.min(H-18,p.y));
+    var arr=sel.kind==='interf'?interf:devices; if(arr[sel.i]){ arr[sel.i].x=x; arr[sel.i].y=y; }
+    dirty=true; e.preventDefault();
+  }
+  function end(){ dragging=false; cv.style.cursor='grab'; }
+  cv.addEventListener('mousedown',start); window.addEventListener('mousemove',move); window.addEventListener('mouseup',end);
+  cv.addEventListener('touchstart',start,{passive:false}); window.addEventListener('touchmove',move,{passive:false}); window.addEventListener('touchend',end);
+
+  function rr(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+  function drawRouter(x,y){
+    ctx.strokeStyle=C.txt; ctx.fillStyle=C.txt; ctx.lineWidth=2;
+    rr(x-17,y-8,34,19,4); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x-8,y-8); ctx.lineTo(x-12,y-20); ctx.moveTo(x+8,y-8); ctx.lineTo(x+12,y-20); ctx.stroke();
+    ctx.fillStyle='#0a0c10'; ctx.beginPath(); ctx.arc(x-8,y+2,2.2,0,7); ctx.arc(x+8,y+2,2.2,0,7); ctx.fill();
+  }
+  function drawDevice(d,selected){
+    ctx.save();
+    ctx.fillStyle='#11151c'; ctx.strokeStyle=selected?C.bt:C.dev; ctx.lineWidth=selected?2.6:2;
+    rr(d.x-12,d.y-18,24,36,5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle=C.dev; rr(d.x-8,d.y-13,16,22,2); ctx.fill();
+    ctx.fillStyle=selected?C.bt:C.txt; ctx.font='600 11px IBM Plex Mono,monospace'; ctx.textAlign='center';
+    ctx.fillText(d.label, d.x, d.y+30);
+    ctx.restore();
+  }
+  function drawInterf(it,selected){
+    var cfg=ITYPES[it.type];
+    ctx.save();
+    ctx.fillStyle=cfg.band==='5'?C.w5:C.w24;
+    ctx.beginPath(); ctx.arc(it.x,it.y,11,0,7); ctx.fill();
+    ctx.strokeStyle=C.warn; ctx.lineWidth=selected?3:2;
+    ctx.beginPath(); ctx.arc(it.x,it.y,15,0,7); ctx.stroke();
+    ctx.fillStyle=C.warn; ctx.font='500 10px IBM Plex Mono,monospace'; ctx.textAlign='center';
+    ctx.fillText(cfg.short, it.x, it.y+28);
+    ctx.restore();
+  }
+
+  var rings={}, lastSpawn={};
+  function spawnKey(k,now){ if(!rings[k])rings[k]=[]; if(lastSpawn[k]===undefined)lastSpawn[k]=0; if(now-lastSpawn[k]>1200){ rings[k].push(0); lastSpawn[k]=now; } }
+
+  function render(now){
+    ctx.clearRect(0,0,W,H);
+    // grade
+    ctx.strokeStyle=C.grid; ctx.lineWidth=1;
+    for(var gx=tx.x%PXM; gx<W; gx+=PXM){ ctx.beginPath(); ctx.moveTo(gx,10); ctx.lineTo(gx,H-10); ctx.stroke(); }
+    for(var gy=(H/2)%PXM; gy<H; gy+=PXM){ ctx.beginPath(); ctx.moveTo(10,gy); ctx.lineTo(W-10,gy); ctx.stroke(); }
+    ctx.strokeStyle='rgba(255,255,255,.16)'; ctx.lineWidth=1.5; rr(10,10,W-20,H-20,10); ctx.stroke();
+
+    // ondas do roteador
+    for(var k in TECH){ var t=TECH[k]; if(!t.on) continue; spawnKey(k,now);
+      var keep=[];
+      for(var i=0;i<rings[k].length;i++){ var r=rings[k][i]+1.1; rings[k][i]=r;
+        var dm=r/PXM, rs=t.P-d0(t.f)-10*N*Math.log10(Math.max(dm,0.5)); var a=(rs+92)/60;
+        if(a>0.02 && r<880){ ctx.beginPath(); ctx.arc(tx.x,tx.y,r,0,7); ctx.strokeStyle=t.color; ctx.globalAlpha=Math.min(a,1)*0.45; ctx.lineWidth=2.2; ctx.stroke(); ctx.globalAlpha=1; keep.push(rings[k][i]); }
+      }
+      rings[k]=keep;
+    }
+    // ondas das interferências
+    for(var n=0;n<interf.length;n++){ var ik='I'+n; spawnKey(ik,now); var ke=[];
+      for(var m=0;m<rings[ik].length;m++){ var rr2=rings[ik][m]+0.9; rings[ik][m]=rr2;
+        var a2=1-rr2/240; if(a2>0.02){ ctx.beginPath(); ctx.arc(interf[n].x,interf[n].y,rr2,0,7); ctx.strokeStyle=C.warn; ctx.globalAlpha=a2*0.3; ctx.lineWidth=1.6; ctx.stroke(); ctx.globalAlpha=1; ke.push(rings[ik][m]); }
+      }
+      rings[ik]=ke;
+    }
+
+    // paredes
+    ctx.strokeStyle=C.wall; ctx.lineWidth=6; ctx.lineCap='round';
+    for(var w=0;w<wallXs.length;w++){ ctx.beginPath(); ctx.moveTo(wallXs[w],22); ctx.lineTo(wallXs[w],H-22); ctx.stroke(); }
+    ctx.lineCap='butt';
+
+    // linha roteador -> dispositivo selecionado
+    var sd=(sel.kind==='device')?devices[sel.i]:null;
+    if(sd){ ctx.setLineDash([5,5]); ctx.strokeStyle='rgba(220,225,235,.35)'; ctx.lineWidth=1.3;
+      ctx.beginPath(); ctx.moveTo(tx.x,tx.y); ctx.lineTo(sd.x,sd.y); ctx.stroke(); ctx.setLineDash([]); }
+
+    // escala
+    ctx.strokeStyle=C.txt2; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(22,H-22); ctx.lineTo(22+5*PXM,H-22); ctx.stroke();
+    ctx.fillStyle=C.txt2; ctx.font='10px IBM Plex Mono,monospace'; ctx.textAlign='left'; ctx.fillText('5 m', 22, H-28);
+
+    for(var di=0;di<devices.length;di++) drawDevice(devices[di], sel.kind==='device'&&sel.i===di);
+    for(var ii=0;ii<interf.length;ii++) drawInterf(interf[ii], sel.kind==='interf'&&sel.i===ii);
+    drawRouter(tx.x,tx.y);
+    ctx.fillStyle=C.txt; ctx.font='500 11px IBM Plex Mono,monospace'; ctx.textAlign='center'; ctx.fillText('Roteador', tx.x, tx.y+34);
+
+    if(dirty){ updatePanel(); dirty=false; }
+    requestAnimationFrame(render);
+  }
+
+  /* ---------- painel ---------- */
+  var chart=null;
+  function setMetric(key,r){
+    var q=qual(r.sinr);
+    document.getElementById(key+'-sinr').textContent=Math.round(r.sinr);
+    document.getElementById(key+'-rssi').textContent=Math.round(r.rssi);
+    document.getElementById(key+'-ni').textContent=Math.round(r.ni);
+    var qe=document.getElementById(key+'-q'); qe.textContent=q.l; qe.style.color=q.c;
+    var b=document.getElementById(key+'-bar'); b.style.width=(normS(r.sinr)*100).toFixed(0)+'%'; b.style.background=q.c;
+    document.getElementById('m-'+key).style.opacity=TECH[key].on?'1':'.4';
+  }
+  function updatePanel(){
+    var sd=(sel.kind==='device')?devices[sel.i]:null;
+    if(!sd && devices.length){ sel={kind:'device',i:0}; sd=devices[0]; }
+    if(!sd){
+      document.getElementById('sel-name').textContent='—';
+      document.getElementById('sel-dist').textContent='—';
+      ['bt','w24','w5'].forEach(function(k){ ['-sinr','-rssi','-ni'].forEach(function(s){document.getElementById(k+s).textContent='—';}); document.getElementById(k+'-q').textContent='—'; document.getElementById(k+'-bar').style.width='0%'; });
+      if(chart){ chart.data.datasets[0].data=[0,0,0]; chart.update('none'); }
+      return;
+    }
+    document.getElementById('sel-name').textContent=sd.label;
+    document.getElementById('sel-dist').textContent=(Math.hypot(tx.x-sd.x,tx.y-sd.y)/PXM).toFixed(1).replace('.',',')+' m';
+    var rb=evalTech(sd,'bt'), r2=evalTech(sd,'w24'), r5=evalTech(sd,'w5');
+    setMetric('bt',rb); setMetric('w24',r2); setMetric('w5',r5);
+    if(chart){ chart.data.datasets[0].data=[Math.round(rb.sinr),Math.round(r2.sinr),Math.round(r5.sinr)]; chart.update('none'); }
+  }
+
+  /* ---------- controles ---------- */
+  document.querySelectorAll('.chip').forEach(function(b){
+    b.addEventListener('click',function(){ var t=b.dataset.tech; TECH[t].on=!TECH[t].on; b.setAttribute('aria-pressed',TECH[t].on?'true':'false'); dirty=true; });
+  });
+  var ws=document.getElementById('walls');
+  ws.addEventListener('input',function(){ nWalls=+ws.value; document.getElementById('walls-out').textContent=nWalls; computeWalls(); dirty=true; });
+  document.getElementById('add-device').addEventListener('click',function(){ addDevice(540+Math.random()*60-30,120+Math.random()*180); sel={kind:'device',i:devices.length-1}; dirty=true; });
+  document.querySelectorAll('[data-itype]').forEach(function(a){
+    a.addEventListener('click',function(e){ e.preventDefault(); interf.push({type:a.dataset.itype, x:380+Math.random()*120-60, y:150+Math.random()*120}); sel={kind:'interf',i:interf.length-1}; dirty=true; });
+  });
+  document.getElementById('remove-sel').addEventListener('click',function(){
+    var arr=sel.kind==='interf'?interf:devices; if(arr[sel.i]) arr.splice(sel.i,1);
+    sel=devices.length?{kind:'device',i:0}:{kind:'interf',i:0}; dirty=true;
+  });
+  document.getElementById('reset').addEventListener('click',function(){ nWalls=1; ws.value=1; document.getElementById('walls-out').textContent=1; computeWalls(); defaults(); dirty=true; });
+
+  /* ---------- init ---------- */
+  computeWalls(); defaults();
+  window.addEventListener('load',function(){
+    var gc=document.getElementById('chart').getContext('2d');
+    chart=new Chart(gc,{type:'bar',data:{labels:['Bluetooth','Wi-Fi 2,4','Wi-Fi 5'],datasets:[{data:[0,0,0],backgroundColor:[C.bt,C.w24,C.w5],borderRadius:6,barThickness:26}]},
+      options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return c.parsed.x+' dB SINR';}}}},
+        scales:{x:{min:0,max:40,title:{display:true,text:'SINR (dB)',color:C.txt,font:{size:11}},ticks:{color:C.txt2,font:{size:10}},grid:{color:'rgba(255,255,255,.06)'}},
+                y:{ticks:{color:C.txt,font:{size:11}},grid:{display:false}}}}});
+    dirty=true;
+  });
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
